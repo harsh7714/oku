@@ -1,7 +1,10 @@
 import Message from '../models/Message.js';
 import Post from '../models/Post.js';
-import User from '../models/User.js';
-import { uploadFileToS3, deleteFileFromS3 } from '../utils/s3Upload.js';
+import {
+  deleteFileFromObjectStorage,
+  uploadFileToObjectStorage,
+} from '../utils/objectStorage.js';
+import { respondWithObjectStorageError } from '../utils/objectStorageErrors.js';
 import { sendPushToUser } from '../utils/webpush.js';
 
 // Shared populate shape for a message doc: sender/receiver profile bits,
@@ -36,14 +39,16 @@ export const sendMessage = async (req, res) => {
     let mediaType = 'none';
 
     if (req.file) {
-      const { url } = await uploadFileToS3(req.file, 'messages');
+      const { url } = await uploadFileToObjectStorage(req.file, 'messages');
       media = url;
       const extension = req.file.originalname.split('.').pop().toLowerCase();
       mediaType = ['mp4', 'mov', 'avi'].includes(extension) ? 'video' : 'image';
     }
 
     if (!content && !media && !sharedPostId) {
-      return res.status(400).json({ message: 'Message must have content, media, or a shared post' });
+      return res.status(400).json({
+        message: 'Message must have content, media, or a shared post',
+      });
     }
 
     let sharedPost = null;
@@ -71,13 +76,17 @@ export const sendMessage = async (req, res) => {
       sharedPost,
     });
 
-    const populatedMessage = await Message.findById(message._id).populate(MESSAGE_POPULATE);
+    const populatedMessage = await Message.findById(message._id).populate(
+      MESSAGE_POPULATE
+    );
 
     // Notify real-time socket server (if set up)
     if (global.io) {
       const recipientSocketId = global.onlineUsers?.get(receiverId);
       if (recipientSocketId) {
-        global.io.to(recipientSocketId).emit('receiveMessage', populatedMessage);
+        global.io
+          .to(recipientSocketId)
+          .emit('receiveMessage', populatedMessage);
       }
     }
 
@@ -103,6 +112,7 @@ export const sendMessage = async (req, res) => {
 
     res.status(201).json(populatedMessage);
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, 'upload')) return;
     console.error('sendMessage Error:', error);
     res.status(500).json({ message: 'Server error sending message' });
   }
@@ -115,7 +125,9 @@ export const createCallLog = async (req, res) => {
   try {
     const { receiverId, callType, callStatus, duration = 0 } = req.body;
     if (!receiverId || !['audio', 'video'].includes(callType)) {
-      return res.status(400).json({ message: 'Receiver and call type are required' });
+      return res
+        .status(400)
+        .json({ message: 'Receiver and call type are required' });
     }
     if (!['completed', 'declined', 'missed', 'canceled'].includes(callStatus)) {
       return res.status(400).json({ message: 'Invalid call status' });
@@ -129,17 +141,23 @@ export const createCallLog = async (req, res) => {
       callStatus,
       callDuration: Math.max(0, Number(duration) || 0),
     });
-    const populatedMessage = await Message.findById(message._id).populate(MESSAGE_POPULATE);
+    const populatedMessage = await Message.findById(message._id).populate(
+      MESSAGE_POPULATE
+    );
 
     if (global.io) {
-      global.io.to(String(req.user._id)).emit('receiveCallLog', populatedMessage);
+      global.io
+        .to(String(req.user._id))
+        .emit('receiveCallLog', populatedMessage);
       global.io.to(String(receiverId)).emit('receiveCallLog', populatedMessage);
     }
 
     return res.status(201).json(populatedMessage);
   } catch (error) {
     console.error('createCallLog Error:', error);
-    return res.status(500).json({ message: 'Server error creating call history' });
+    return res
+      .status(500)
+      .json({ message: 'Server error creating call history' });
   }
 };
 
@@ -162,13 +180,19 @@ export const reactToMessage = async (req, res) => {
 
     const userId = req.user._id.toString();
     const isParticipant =
-      message.senderId.toString() === userId || message.receiverId.toString() === userId;
+      message.senderId.toString() === userId ||
+      message.receiverId.toString() === userId;
     if (!isParticipant) {
       return res.status(401).json({ message: 'Action not authorized' });
     }
 
-    const existingIndex = message.reactions.findIndex((r) => r.userId.toString() === userId);
-    if (existingIndex !== -1 && message.reactions[existingIndex].emoji === emoji) {
+    const existingIndex = message.reactions.findIndex(
+      (r) => r.userId.toString() === userId
+    );
+    if (
+      existingIndex !== -1 &&
+      message.reactions[existingIndex].emoji === emoji
+    ) {
       message.reactions.splice(existingIndex, 1);
     } else if (existingIndex !== -1) {
       message.reactions[existingIndex].emoji = emoji;
@@ -215,7 +239,8 @@ export const deleteMessage = async (req, res) => {
 
     const userId = req.user._id.toString();
     const isParticipant =
-      message.senderId.toString() === userId || message.receiverId.toString() === userId;
+      message.senderId.toString() === userId ||
+      message.receiverId.toString() === userId;
 
     if (!isParticipant && !req.user.isAdmin) {
       return res.status(401).json({ message: 'Action not authorized' });
@@ -225,10 +250,13 @@ export const deleteMessage = async (req, res) => {
     // participants have individually deleted.
     if (req.user.isAdmin && !isParticipant) {
       if (message.media) {
-        await deleteFileFromS3(message.media);
+        await deleteFileFromObjectStorage(message.media);
       }
       await message.deleteOne();
-      return res.json({ message: 'Message deleted successfully', messageId: message._id });
+      return res.json({
+        message: 'Message deleted successfully',
+        messageId: message._id,
+      });
     }
 
     const alreadyDeletedFor = message.deletedFor.map((id) => id.toString());
@@ -237,20 +265,28 @@ export const deleteMessage = async (req, res) => {
     }
 
     const bothParticipantsDeleted =
-      message.deletedFor.some((id) => id.toString() === message.senderId.toString()) &&
-      message.deletedFor.some((id) => id.toString() === message.receiverId.toString());
+      message.deletedFor.some(
+        (id) => id.toString() === message.senderId.toString()
+      ) &&
+      message.deletedFor.some(
+        (id) => id.toString() === message.receiverId.toString()
+      );
 
     if (bothParticipantsDeleted) {
       if (message.media) {
-        await deleteFileFromS3(message.media);
+        await deleteFileFromObjectStorage(message.media);
       }
       await message.deleteOne();
     } else {
       await message.save();
     }
 
-    res.json({ message: 'Message deleted successfully', messageId: message._id });
+    res.json({
+      message: 'Message deleted successfully',
+      messageId: message._id,
+    });
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, 'delete')) return;
     console.error('deleteMessage Error:', error);
     res.status(500).json({ message: 'Server error deleting message' });
   }
@@ -309,9 +345,10 @@ export const getConversations = async (req, res) => {
     const conversationMap = new Map();
 
     for (const msg of messages) {
-      const partner = msg.senderId._id.toString() === currentUserId.toString()
-        ? msg.receiverId
-        : msg.senderId;
+      const partner =
+        msg.senderId._id.toString() === currentUserId.toString()
+          ? msg.receiverId
+          : msg.senderId;
 
       const partnerId = partner._id.toString();
 
@@ -368,8 +405,12 @@ export const deleteConversation = async (req, res) => {
     for (const message of messages) {
       message.deletedFor.push(currentUserId);
       const bothParticipantsDeleted =
-        message.deletedFor.some((id) => id.toString() === message.senderId.toString()) &&
-        message.deletedFor.some((id) => id.toString() === message.receiverId.toString());
+        message.deletedFor.some(
+          (id) => id.toString() === message.senderId.toString()
+        ) &&
+        message.deletedFor.some(
+          (id) => id.toString() === message.receiverId.toString()
+        );
 
       if (bothParticipantsDeleted) {
         toHardDelete.push(message);
@@ -379,7 +420,9 @@ export const deleteConversation = async (req, res) => {
     }
 
     await Promise.all(
-      toHardDelete.filter((m) => m.media).map((m) => deleteFileFromS3(m.media))
+      toHardDelete
+        .filter((m) => m.media)
+        .map((m) => deleteFileFromObjectStorage(m.media))
     );
 
     await Promise.all([
@@ -391,6 +434,7 @@ export const deleteConversation = async (req, res) => {
 
     res.json({ message: 'Conversation deleted successfully' });
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, 'delete')) return;
     console.error('deleteConversation Error:', error);
     res.status(500).json({ message: 'Server error deleting conversation' });
   }

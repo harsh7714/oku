@@ -17,6 +17,7 @@ import messageRoutes from './src/routes/messageRoutes.js';
 import notificationRoutes from './src/routes/notificationRoutes.js';
 import pushRoutes from './src/routes/pushRoutes.js';
 import turnRoutes from './src/routes/turnRoutes.js';
+import { streamMedia } from './src/controllers/mediaController.js';
 import initSocket from './src/utils/socket.js';
 import { generalLimiter } from './src/middleware/rateLimiters.js';
 
@@ -58,6 +59,7 @@ app.use(
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
 app.use('/api', generalLimiter);
+app.get('/api/media', streamMedia);
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -79,7 +81,7 @@ app.use((req, res) => {
 });
 
 // Error handling middleware
-app.use((err, req, res, next) => {
+app.use((err, req, res, _next) => {
   if (err instanceof multer.MulterError) {
     const message =
       err.code === 'LIMIT_FILE_SIZE'
@@ -99,5 +101,7 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 
 server.listen(PORT, () => {
-  console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+  console.log(
+    `Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`
+  );
 });

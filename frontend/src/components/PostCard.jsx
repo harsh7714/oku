@@ -97,7 +97,9 @@ const PostCard = ({ post, onDelete }) => {
     if (!newComment.trim()) return;
 
     try {
-      const { data } = await api.post(`/posts/${post._id}/comments`, { content: newComment });
+      const { data } = await api.post(`/posts/${post._id}/comments`, {
+        content: newComment,
+      });
       setComments((prev) => [data, ...prev]);
       setNewComment('');
       setCommentsCount((prev) => prev + 1);
@@ -148,7 +150,9 @@ const PostCard = ({ post, onDelete }) => {
           onClick={() => navigate(`/profile/${post.userId.username}`)}
         >
           <span className="post-username">{post.userId.username}</span>
-          <span className="post-time">{formatRelativeTime(post.createdAt)}</span>
+          <span className="post-time">
+            {formatRelativeTime(post.createdAt)}
+          </span>
         </button>
         {isOwner && (
           <PostOptionsMenu onDelete={() => setShowDeleteConfirm(true)} />
@@ -162,7 +166,10 @@ const PostCard = ({ post, onDelete }) => {
               {renderPostContent(post.content, navigate)}
             </p>
             {post.content.length > 220 && (
-              <button className="post-text-toggle" onClick={() => setCaptionExpanded((e) => !e)}>
+              <button
+                className="post-text-toggle"
+                onClick={() => setCaptionExpanded((e) => !e)}
+              >
                 {captionExpanded ? 'less' : 'more'}
               </button>
             )}
@@ -171,7 +178,7 @@ const PostCard = ({ post, onDelete }) => {
         {media.url && media.type === 'image' && (
           <div className="post-media-wrap">
             <MediaRenderer
-              src={media.url}
+              src={getMediaUrl(media.url)}
               type={media.type}
               aspectRatio={media.aspectRatio}
               width={media.width}
@@ -182,13 +189,15 @@ const PostCard = ({ post, onDelete }) => {
               loading="lazy"
               onClick={handleMediaClick}
             />
-            {showHeartBurst && <Heart className="heart-burst-icon" size={90} fill="white" />}
+            {showHeartBurst && (
+              <Heart className="heart-burst-icon" size={90} fill="white" />
+            )}
           </div>
         )}
         {media.url && media.type === 'video' && (
           <div className="post-media-wrap">
             <MediaRenderer
-              src={media.url}
+              src={getMediaUrl(media.url)}
               type={media.type}
               aspectRatio={media.aspectRatio}
               width={media.width}
@@ -203,20 +212,42 @@ const PostCard = ({ post, onDelete }) => {
       </div>
 
       <div className="post-actions">
-        <button aria-label={liked ? 'Unlike post' : 'Like post'} className={`action-btn like-btn ${liked ? 'active' : ''}`} onClick={handleLike}>
-          <Heart size={18} fill={liked ? 'currentColor' : 'transparent'} className={likeJustPopped ? 'pop-glow' : ''} />
+        <button
+          aria-label={liked ? 'Unlike post' : 'Like post'}
+          className={`action-btn like-btn ${liked ? 'active' : ''}`}
+          onClick={handleLike}
+        >
+          <Heart
+            size={18}
+            fill={liked ? 'currentColor' : 'transparent'}
+            className={likeJustPopped ? 'pop-glow' : ''}
+          />
           <span>{likesCount}</span>
         </button>
-        <button aria-label={showComments ? 'Hide comments' : 'Show comments'} className={`action-btn comment-btn ${showComments ? 'active' : ''}`} onClick={toggleComments}>
+        <button
+          aria-label={showComments ? 'Hide comments' : 'Show comments'}
+          className={`action-btn comment-btn ${showComments ? 'active' : ''}`}
+          onClick={toggleComments}
+        >
           <MessageSquare size={18} />
           <span>{commentsCount}</span>
         </button>
-        <button aria-label="Share post" className="action-btn share-btn" onClick={() => setShowShareModal(true)} title="Share to chat">
+        <button
+          aria-label="Share post"
+          className="action-btn share-btn"
+          onClick={() => setShowShareModal(true)}
+          title="Share to chat"
+        >
           <Share2 size={18} />
         </button>
       </div>
 
-      {showShareModal && <ShareToChatModal postId={post._id} onClose={() => setShowShareModal(false)} />}
+      {showShareModal && (
+        <ShareToChatModal
+          postId={post._id}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
 
       {showDeleteConfirm && (
         <ConfirmDialog
@@ -274,7 +305,9 @@ const PostCard = ({ post, onDelete }) => {
 
           <div className="comments-list">
             {comments.length === 0 ? (
-              <p className="no-comments">No comments yet. Start the conversation!</p>
+              <p className="no-comments">
+                No comments yet. Start the conversation!
+              </p>
             ) : (
               comments.map((comment) => (
                 <div key={comment._id} className="comment-item">
@@ -282,16 +315,25 @@ const PostCard = ({ post, onDelete }) => {
                     src={getAvatarUrl(comment.userId)}
                     alt="Avatar"
                     className="avatar comment-avatar"
-                    onClick={() => navigate(`/profile/${comment.userId.username}`)}
+                    onClick={() =>
+                      navigate(`/profile/${comment.userId.username}`)
+                    }
                     width="30"
                     height="30"
                   />
                   <div className="comment-bubble">
                     <div className="comment-header">
-                      <span className="comment-username" onClick={() => navigate(`/profile/${comment.userId.username}`)}>
+                      <span
+                        className="comment-username"
+                        onClick={() =>
+                          navigate(`/profile/${comment.userId.username}`)
+                        }
+                      >
                         {comment.userId.username}
                       </span>
-                      <span className="comment-date">{formatRelativeTime(comment.createdAt)}</span>
+                      <span className="comment-date">
+                        {formatRelativeTime(comment.createdAt)}
+                      </span>
                     </div>
                     <p className="comment-text">{comment.content}</p>
                   </div>

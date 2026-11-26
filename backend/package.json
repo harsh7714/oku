@@ -7,7 +7,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "migrate:post-media": "node src/scripts/migratePostMedia.js"
+    "migrate:post-media": "node src/scripts/migratePostMedia.js",
+    "check:storage": "node src/scripts/checkBackblazeStorage.js",
+    "test": "node --test",
+    "lint": "oxlint src test server.js",
+    "format:check": "prettier --single-quote --trailing-comma es5 --check ../README.md package.json package-lock.json server.js src/config/backblaze.js src/controllers/mediaController.js src/controllers/messageController.js src/controllers/postController.js src/controllers/userController.js src/middleware/upload.js src/scripts/checkBackblazeStorage.js src/utils/objectStorage.js src/utils/objectStorageErrors.js test/objectStorage.test.js ../frontend/src/components/PostCard.jsx ../frontend/src/pages/ReelsPage.jsx ../frontend/src/utils/mediaUrl.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1111.0",
@@ -30,6 +34,8 @@
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.2.0",
-    "nodemon": "^3.1.4"
+    "nodemon": "^3.1.4",
+    "oxlint": "^1.75.0",
+    "prettier": "^3.6.2"
   }
 }

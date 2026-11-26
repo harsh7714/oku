@@ -3,7 +3,11 @@ import Post from '../models/Post.js';
 import Comment from '../models/Comment.js';
 import Message from '../models/Message.js';
 import Notification from '../models/Notification.js';
-import { uploadFileToS3, deleteFileFromS3 } from '../utils/s3Upload.js';
+import {
+  deleteFileFromObjectStorage,
+  uploadFileToObjectStorage,
+} from '../utils/objectStorage.js';
+import { respondWithObjectStorageError } from '../utils/objectStorageErrors.js';
 import { createNotification } from '../utils/createNotification.js';
 
 // @desc    Get user profile by username
@@ -11,7 +15,9 @@ import { createNotification } from '../utils/createNotification.js';
 // @access  Private
 export const getUserProfile = async (req, res) => {
   try {
-    const user = await User.findOne({ username: req.params.username.toLowerCase() })
+    const user = await User.findOne({
+      username: req.params.username.toLowerCase(),
+    })
       .select('-pushSubscriptions')
       .populate('followers', 'username profilePicture bio')
       .populate('following', 'username profilePicture bio');
@@ -71,8 +77,13 @@ export const updateUserProfile = async (req, res) => {
     }
 
     // Check if updating username and if it's already taken
-    if (req.body.username && req.body.username.toLowerCase() !== user.username) {
-      const usernameExists = await User.findOne({ username: req.body.username.toLowerCase() });
+    if (
+      req.body.username &&
+      req.body.username.toLowerCase() !== user.username
+    ) {
+      const usernameExists = await User.findOne({
+        username: req.body.username.toLowerCase(),
+      });
       if (usernameExists) {
         return res.status(400).json({ message: 'Username is already taken' });
       }
@@ -80,26 +91,33 @@ export const updateUserProfile = async (req, res) => {
     }
 
     user.bio = req.body.bio !== undefined ? req.body.bio : user.bio;
-    user.website = req.body.website !== undefined ? req.body.website : user.website;
+    user.website =
+      req.body.website !== undefined ? req.body.website : user.website;
 
     // Check if file uploads exist (handled by multer in routes)
     if (req.files) {
       if (req.files.profilePicture) {
         const oldProfilePicture = user.profilePicture;
-        const { url } = await uploadFileToS3(req.files.profilePicture[0], 'avatars');
+        const { url } = await uploadFileToObjectStorage(
+          req.files.profilePicture[0],
+          'avatars'
+        );
         user.profilePicture = url;
-        await deleteFileFromS3(oldProfilePicture);
+        await deleteFileFromObjectStorage(oldProfilePicture);
       }
       if (req.files.coverPicture) {
         const oldCoverPicture = user.coverPicture;
-        const { url } = await uploadFileToS3(req.files.coverPicture[0], 'covers');
+        const { url } = await uploadFileToObjectStorage(
+          req.files.coverPicture[0],
+          'covers'
+        );
         user.coverPicture = url;
-        await deleteFileFromS3(oldCoverPicture);
+        await deleteFileFromObjectStorage(oldCoverPicture);
       }
     }
 
     const updatedUser = await user.save();
-    
+
     res.json({
       _id: updatedUser._id,
       username: updatedUser.username,
@@ -113,8 +131,12 @@ export const updateUserProfile = async (req, res) => {
       isAdmin: updatedUser.isAdmin,
     });
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, error.operation || 'upload'))
+      return;
     console.error('updateUserProfile Error:', error);
-    res.status(500).json({ message: error.message || 'Server error updating profile' });
+    res
+      .status(500)
+      .json({ message: error.message || 'Server error updating profile' });
   }
 };
 
@@ -136,7 +158,9 @@ export const followUser = async (req, res) => {
 
     // Check if already following
     if (currentUser.following.includes(req.params.id)) {
-      return res.status(400).json({ message: 'You are already following this user' });
+      return res
+        .status(400)
+        .json({ message: 'You are already following this user' });
     }
 
     // Add to following/followers list
@@ -171,7 +195,9 @@ export const unfollowUser = async (req, res) => {
 
     // Check if following
     if (!currentUser.following.includes(req.params.id)) {
-      return res.status(400).json({ message: 'You are not following this user' });
+      return res
+        .status(400)
+        .json({ message: 'You are not following this user' });
     }
 
     // Remove from lists
@@ -242,19 +268,19 @@ export const deleteUserAccount = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // 1. Delete user profile & cover images from S3 if custom
+    // 1. Delete user profile and cover images from object storage if custom
     if (user.profilePicture) {
-      await deleteFileFromS3(user.profilePicture);
+      await deleteFileFromObjectStorage(user.profilePicture);
     }
     if (user.coverPicture) {
-      await deleteFileFromS3(user.coverPicture);
+      await deleteFileFromObjectStorage(user.coverPicture);
     }
 
-    // 2. Find all user posts to clean up post media from S3
+    // 2. Find all user posts and remove their media from object storage
     const userPosts = await Post.find({ userId });
     for (const post of userPosts) {
       if (post.media) {
-        await deleteFileFromS3(post.media.url || post.media);
+        await deleteFileFromObjectStorage(post.media.url || post.media);
       }
     }
     const userPostIds = userPosts.map((p) => p._id);
@@ -291,8 +317,8 @@ export const deleteUserAccount = async (req, res) => {
 
     res.json({ message: 'Account deleted successfully' });
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, 'delete')) return;
     console.error('deleteUserAccount Error:', error);
     res.status(500).json({ message: 'Server error deleting user account' });
   }
 };
-

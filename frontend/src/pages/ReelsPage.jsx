@@ -1,12 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, MessageSquare, Share2, Send, Volume2, VolumeX, X, Play } from 'lucide-react';
+import {
+  Heart,
+  MessageSquare,
+  Share2,
+  Send,
+  Volume2,
+  VolumeX,
+  X,
+  Play,
+} from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { formatRelativeTime } from '../utils/formatRelativeTime';
-import { getAvatarUrl } from '../utils/mediaUrl';
+import { getAvatarUrl, getMediaUrl } from '../utils/mediaUrl';
 import { getMediaDescriptor } from '../utils/mediaMetadata';
 import { renderPostContent } from '../utils/renderPostContent';
 import EmptyState from '../components/EmptyState';
@@ -19,7 +28,14 @@ import './ReelsPage.css';
 
 const REELS_PAGE_SIZE = 5;
 
-const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) => {
+const ReelItem = ({
+  post,
+  active,
+  muted,
+  onToggleMute,
+  onDelete,
+  registerRef,
+}) => {
   const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -101,7 +117,9 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
     e.preventDefault();
     if (!newComment.trim()) return;
     try {
-      const { data } = await api.post(`/posts/${post._id}/comments`, { content: newComment });
+      const { data } = await api.post(`/posts/${post._id}/comments`, {
+        content: newComment,
+      });
       setComments((prev) => [data, ...prev]);
       setNewComment('');
       setCommentsCount((prev) => prev + 1);
@@ -137,7 +155,7 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
     <div className="reel-item" data-post-id={post._id} ref={registerRef}>
       <MediaRenderer
         mediaRef={videoRef}
-        src={media.url}
+        src={getMediaUrl(media.url)}
         type={media.type}
         aspectRatio={media.aspectRatio}
         width={media.width}
@@ -151,9 +169,19 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
         active={active}
         onClick={handleVideoTap}
       />
-      {showHeartBurst && <Heart className="heart-burst-icon reel-heart-burst" size={100} fill="white" />}
+      {showHeartBurst && (
+        <Heart
+          className="heart-burst-icon reel-heart-burst"
+          size={100}
+          fill="white"
+        />
+      )}
 
-      <button className="reel-mute-btn" onClick={onToggleMute} title={muted ? 'Unmute' : 'Mute'}>
+      <button
+        className="reel-mute-btn"
+        onClick={onToggleMute}
+        title={muted ? 'Unmute' : 'Mute'}
+      >
         {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
       </button>
 
@@ -190,7 +218,10 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
         </div>
 
         <div className="reel-actions-col">
-          <button className={`reel-action-btn ${liked ? 'active' : ''}`} onClick={handleLike}>
+          <button
+            className={`reel-action-btn ${liked ? 'active' : ''}`}
+            onClick={handleLike}
+          >
             <Heart size={22} fill={liked ? 'currentColor' : 'transparent'} />
             <span>{likesCount}</span>
           </button>
@@ -198,7 +229,11 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
             <MessageSquare size={22} />
             <span>{commentsCount}</span>
           </button>
-          <button className="reel-action-btn" onClick={() => setShowShareModal(true)} title="Share to chat">
+          <button
+            className="reel-action-btn"
+            onClick={() => setShowShareModal(true)}
+            title="Share to chat"
+          >
             <Share2 size={20} />
           </button>
           {isOwner && (
@@ -213,7 +248,12 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
         </div>
       </div>
 
-      {showShareModal && <ShareToChatModal postId={post._id} onClose={() => setShowShareModal(false)} />}
+      {showShareModal && (
+        <ShareToChatModal
+          postId={post._id}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
 
       {showDeleteConfirm && (
         <ConfirmDialog
@@ -245,16 +285,24 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
       )}
 
       {showComments && (
-        <div className="reel-comments-panel glass fade-in" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="reel-comments-panel glass fade-in"
+          onClick={(e) => e.stopPropagation()}
+        >
           <div className="reel-comments-header">
             <h3>Comments</h3>
-            <button className="btn-close-modal" onClick={() => setShowComments(false)}>
+            <button
+              className="btn-close-modal"
+              onClick={() => setShowComments(false)}
+            >
               <X size={18} />
             </button>
           </div>
           <div className="comments-list reel-comments-list">
             {comments.length === 0 ? (
-              <p className="no-comments">No comments yet. Start the conversation!</p>
+              <p className="no-comments">
+                No comments yet. Start the conversation!
+              </p>
             ) : (
               comments.map((comment) => (
                 <div key={comment._id} className="comment-item">
@@ -267,8 +315,12 @@ const ReelItem = ({ post, active, muted, onToggleMute, onDelete, registerRef }) 
                   />
                   <div className="comment-bubble">
                     <div className="comment-header">
-                      <span className="comment-username">{comment.userId.username}</span>
-                      <span className="comment-date">{formatRelativeTime(comment.createdAt)}</span>
+                      <span className="comment-username">
+                        {comment.userId.username}
+                      </span>
+                      <span className="comment-date">
+                        {formatRelativeTime(comment.createdAt)}
+                      </span>
                     </div>
                     <p className="comment-text">{comment.content}</p>
                   </div>
@@ -311,7 +363,9 @@ const ReelsPage = () => {
   const [muted, setMuted] = useState(true);
 
   const fetchReelsPage = useCallback(async (page) => {
-    const { data } = await api.get(`/posts/reels?page=${page}&limit=${REELS_PAGE_SIZE}`);
+    const { data } = await api.get(
+      `/posts/reels?page=${page}&limit=${REELS_PAGE_SIZE}`
+    );
     return data;
   }, []);
 
@@ -339,8 +393,9 @@ const ReelsPage = () => {
           }
         });
 
-        const mostVisible = [...visibleRatiosRef.current.entries()]
-          .sort((a, b) => b[1] - a[1])[0];
+        const mostVisible = [...visibleRatiosRef.current.entries()].sort(
+          (a, b) => b[1] - a[1]
+        )[0];
         setActiveId(mostVisible?.[0] || null);
       },
       { root: container, threshold: [0, 0.75] }
@@ -365,7 +420,11 @@ const ReelsPage = () => {
   if (!loading && reels.length === 0) {
     return (
       <main className="reels-main fade-in">
-        <EmptyState icon={Play} title="No reels yet" subtitle="Videos people post will show up here." />
+        <EmptyState
+          icon={Play}
+          title="No reels yet"
+          subtitle="Videos people post will show up here."
+        />
       </main>
     );
   }

@@ -1,6 +1,10 @@
 import Post from '../models/Post.js';
 import User from '../models/User.js';
-import { uploadFileToS3, deleteFileFromS3 } from '../utils/s3Upload.js';
+import {
+  deleteFileFromObjectStorage,
+  uploadFileToObjectStorage,
+} from '../utils/objectStorage.js';
+import { respondWithObjectStorageError } from '../utils/objectStorageErrors.js';
 import { createNotification } from '../utils/createNotification.js';
 import {
   readMediaMetadata,
@@ -23,25 +27,36 @@ export const createPost = async (req, res) => {
       } catch (error) {
         console.warn('Unable to read uploaded post media:', error.message);
         return res.status(400).json({
-          message: error.message || 'Could not read this image or video. Please choose another file.',
+          message:
+            error.message ||
+            'Could not read this image or video. Please choose another file.',
         });
       }
       if (metadata.type === 'video' && req.file.size > MAX_VIDEO_SIZE_BYTES) {
         return res.status(400).json({
-          message: 'This video is too large. Maximum video size is 100MB for videos up to 60 seconds.',
+          message:
+            'This video is too large. Maximum video size is 100MB for videos up to 60 seconds.',
         });
       }
-      const { url } = await uploadFileToS3(req.file, 'posts');
+      const { url } = await uploadFileToObjectStorage(req.file, 'posts');
       media = { url, ...metadata };
       mediaType = metadata.type;
     }
 
     if (!content && !media) {
-      return res.status(400).json({ message: 'Post must have content or media' });
+      return res
+        .status(400)
+        .json({ message: 'Post must have content or media' });
     }
 
     const hashtags = content
-      ? [...new Set((content.match(/#(\w+)/g) || []).map((tag) => tag.slice(1).toLowerCase()))]
+      ? [
+          ...new Set(
+            (content.match(/#(\w+)/g) || []).map((tag) =>
+              tag.slice(1).toLowerCase()
+            )
+          ),
+        ]
       : [];
 
     const post = await Post.create({
@@ -52,10 +67,14 @@ export const createPost = async (req, res) => {
       hashtags,
     });
 
-    const populatedPost = await Post.findById(post._id).populate('userId', 'username profilePicture bio');
+    const populatedPost = await Post.findById(post._id).populate(
+      'userId',
+      'username profilePicture bio'
+    );
 
     res.status(201).json(populatedPost);
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, 'upload')) return;
     console.error('createPost Error:', error);
     res.status(500).json({ message: 'Server error creating post' });
   }
@@ -67,7 +86,10 @@ export const createPost = async (req, res) => {
 export const getFeedPosts = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const limit = Math.min(
+      50,
+      Math.max(1, parseInt(req.query.limit, 10) || 10)
+    );
 
     const posts = await Post.find({})
       .sort({ createdAt: -1 })
@@ -93,7 +115,10 @@ export const getFeedPosts = async (req, res) => {
 export const getExplorePosts = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const limit = Math.min(
+      50,
+      Math.max(1, parseInt(req.query.limit, 10) || 10)
+    );
     const sort = req.query.sort === 'trending' ? 'trending' : 'latest';
     const tag = req.query.tag ? req.query.tag.toLowerCase().trim() : null;
 
@@ -107,7 +132,9 @@ export const getExplorePosts = async (req, res) => {
     if (sort === 'trending') {
       pipeline.push({
         $addFields: {
-          trendingScore: { $add: [{ $multiply: [{ $size: '$likes' }, 2] }, '$commentsCount'] },
+          trendingScore: {
+            $add: [{ $multiply: [{ $size: '$likes' }, 2] }, '$commentsCount'],
+          },
         },
       });
       pipeline.push({ $sort: { trendingScore: -1, createdAt: -1 } });
@@ -119,7 +146,14 @@ export const getExplorePosts = async (req, res) => {
 
     // $lookup replaces .populate() in an aggregation pipeline
     pipeline.push(
-      { $lookup: { from: 'users', localField: 'userId', foreignField: '_id', as: 'userId' } },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'userId',
+        },
+      },
       { $unwind: '$userId' },
       {
         $project: {
@@ -153,7 +187,9 @@ export const getExplorePosts = async (req, res) => {
 // @access  Private
 export const getUserPosts = async (req, res) => {
   try {
-    const user = await User.findOne({ username: req.params.username.toLowerCase() });
+    const user = await User.findOne({
+      username: req.params.username.toLowerCase(),
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -204,18 +240,22 @@ export const deletePost = async (req, res) => {
     }
 
     // Check if post owner is current user (or user is admin)
-    if (post.userId.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (
+      post.userId.toString() !== req.user._id.toString() &&
+      !req.user.isAdmin
+    ) {
       return res.status(401).json({ message: 'Action not authorized' });
     }
 
     // Delete media file from S3 if it exists
     if (post.media) {
-      await deleteFileFromS3(post.media.url || post.media);
+      await deleteFileFromObjectStorage(post.media.url || post.media);
     }
 
     await post.deleteOne();
     res.json({ message: 'Post deleted successfully' });
   } catch (error) {
+    if (respondWithObjectStorageError(res, error, 'delete')) return;
     console.error('deletePost Error:', error);
     res.status(500).json({ message: 'Server error deleting post' });
   }
@@ -241,7 +281,7 @@ export const likePost = async (req, res) => {
     } else {
       // Like post
       await post.updateOne({ $push: { likes: req.user._id } });
-      
+
       // Notify post author
       await createNotification(post.userId, req.user._id, 'like', post._id);
 

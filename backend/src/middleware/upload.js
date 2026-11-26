@@ -2,7 +2,8 @@ import multer from 'multer';
 import path from 'path';
 import FileType from 'file-type';
 
-const ALLOWED_EXTENSIONS = /jpg|jpeg|png|webp|gif|mp4|mov|avi|webm|mp3|wav|ogg|m4a|aac/;
+const ALLOWED_EXTENSIONS =
+  /jpg|jpeg|png|webp|gif|mp4|mov|avi|webm|mp3|wav|ogg|m4a|aac/;
 const ALLOWED_MIMES = new Set([
   'image/jpeg',
   'image/png',
@@ -25,7 +26,9 @@ const ALLOWED_MIMES = new Set([
 ]);
 
 function checkFileType(file, cb) {
-  const extname = ALLOWED_EXTENSIONS.test(path.extname(file.originalname).toLowerCase());
+  const extname = ALLOWED_EXTENSIONS.test(
+    path.extname(file.originalname).toLowerCase()
+  );
   const mimetype = ALLOWED_EXTENSIONS.test(file.mimetype);
 
   if (extname && mimetype) {
@@ -38,7 +41,7 @@ function checkFileType(file, cb) {
 export const MAX_UPLOAD_SIZE_BYTES = 100 * 1024 * 1024; // 100MB max limit
 
 const upload = multer({
-  storage: multer.memoryStorage(), // buffer files in memory, then push to S3
+  storage: multer.memoryStorage(), // Buffer files in memory before server-side object storage.
   limits: { fileSize: MAX_UPLOAD_SIZE_BYTES },
   fileFilter(req, file, cb) {
     checkFileType(file, cb);
@@ -58,7 +61,10 @@ export async function verifyFileContents(req, res, next) {
     for (const file of files) {
       const detected = await FileType.fromBuffer(file.buffer);
       if (!detected || !ALLOWED_MIMES.has(detected.mime)) {
-        return res.status(400).json({ message: 'File content does not match a supported image, video, or audio format' });
+        return res.status(400).json({
+          message:
+            'File content does not match a supported image, video, or audio format',
+        });
       }
       file.detectedMime = detected.mime;
     }
